@@ -10,11 +10,11 @@
             },
             "ssh": "Disabled",
             "previewLimit": 50,
-            "server": "dpg-dcd3irsipgvc73a4nnd0-a.virginia-postgres.render.com",
+            "server": "dpg-dcjnf10m7kps73arqcrg-a.oregon-postgres.render.com",
             "port": 5432,
             "driver": "PostgreSQL",
             "name": "Render PostgreSQL",
-            "database": "enterprise_agents_lkg8",
+            "database": "enterprise_agents_e2qh",
             "username": "enterprise_user"
         }
     ]
