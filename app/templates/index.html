@@ -1,1 +1,813 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Enterprise Multi-Agent Support</title><link rel="stylesheet" href="/static/style.css"></head><body><div class="shell"><header><div><h1>Enterprise Multi-Agent Support</h1><p>LangGraph · Bedrock · Pinecone · Human approval</p></div><span class="tag">Customer support console</span></header><main><section class="panel"><h2>Customer chat</h2><div id="chat" class="chat"><div class="bubble ai">Welcome! Try: “Where is ORD-1002?” or “Refund ORD-1002”.</div></div><div id="approval" class="approval hidden"><strong>Human review required</strong><p id="approvalText"></p><button id="yes">Approve refund</button><button id="no" class="secondary">Reject</button></div><form id="form"><input id="question" placeholder="Ask about ORD-1002..." maxlength="2000" required><button id="send">Send</button></form><button id="new" class="link">Start new case</button></section><aside class="panel"><h2>Agent execution trace</h2><div id="events" class="events">Agent events will appear here.</div><div class="hint">10 example orders are seeded from data/orders.json. Policy documents are seeded from data/policies.json. Visit /api/knowledge and /api/orders to inspect demo records. Refunds modify demo data only.</div></aside></main></div><script src="/static/app.js"></script></body></html>
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Enterprise Multi-Agent AI Customer Support Dashboard powered by LangGraph, AWS Bedrock, Pinecone, and Human-in-the-Loop approval.">
+  <title>AgentDesk AI — Enterprise Multi-Agent Support Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Persistent Sidebar Navigation -->
+    <aside id="sidebar" class="sidebar" aria-label="Main navigation">
+      <div class="sidebar-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="28" height="28" rx="8" fill="url(#brandGrad)"/>
+            <path d="M9 18.5V11.5L14 8.5L19 11.5V18.5L14 21.5L9 18.5Z" stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+            <circle cx="14" cy="14.5" r="2.2" fill="white"/>
+            <path d="M14 8.5V12.3M19 11.5L16 13.4M9 11.5L12 13.4" stroke="white" stroke-width="1.4" stroke-linecap="round" opacity="0.85"/>
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#4F46E5"/>
+                <stop offset="1" stop-color="#7C3AED"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">AgentDesk <span class="brand-ai">AI</span></span>
+          <span class="brand-sub">Multi-Agent Support</span>
+        </div>
+        <button id="sidebarCloseBtn" class="icon-btn mobile-only" type="button" aria-label="Close navigation">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M15 5L5 15M5 5l10 10" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <div class="sidebar-section-label">Workspace</div>
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-view="dashboard" type="button">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
+            <rect x="3" y="3" width="6" height="6" rx="1.5"/>
+            <rect x="11" y="3" width="6" height="4" rx="1.5"/>
+            <rect x="11" y="9.5" width="6" height="7.5" rx="1.5"/>
+            <rect x="3" y="11.5" width="6" height="5.5" rx="1.5"/>
+          </svg>
+          <span>Dashboard</span>
+        </button>
+
+        <button class="nav-item" data-view="chat" type="button">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
+            <path d="M3.5 5.5A2.5 2.5 0 0 1 6 3h8a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 14 14H8.8l-3.6 3v-3H6a2.5 2.5 0 0 1-2.5-2.5v-6Z" stroke-linejoin="round"/>
+            <path d="M7 7.5h6M7 10.5h4" stroke-linecap="round"/>
+          </svg>
+          <span>Customer Chat</span>
+          <span id="navChatBadge" class="nav-dot hidden" title="Active conversation"></span>
+        </button>
+
+        <button class="nav-item" data-view="monitoring" type="button">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
+            <path d="M2.5 10h3l2-5.5 3.5 11 2-5.5h4.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Agent Monitoring</span>
+          <span id="navEventsBadge" class="nav-badge hidden">0</span>
+        </button>
+
+        <div class="sidebar-section-label">Operations</div>
+
+        <button class="nav-item" data-view="orders" type="button">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
+            <path d="M3.5 6.5L10 3l6.5 3.5v7L10 17l-6.5-3.5v-7Z" stroke-linejoin="round"/>
+            <path d="M3.5 6.5L10 10l6.5-3.5M10 10v7" stroke-linejoin="round"/>
+          </svg>
+          <span>Orders</span>
+          <span id="navOrdersBadge" class="nav-badge hidden">0</span>
+        </button>
+
+        <button class="nav-item" data-view="approvals" type="button">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
+            <path d="M10 2.5l6.5 2.7v4.5c0 4-2.8 6.8-6.5 7.8-3.7-1-6.5-3.8-6.5-7.8V5.2L10 2.5Z" stroke-linejoin="round"/>
+            <path d="M7.2 10.2l1.9 1.9 3.7-4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Refund Approvals</span>
+          <span id="navApprovalsBadge" class="nav-badge warning hidden">0</span>
+        </button>
+
+        <div class="sidebar-section-label">System</div>
+
+        <button class="nav-item" data-view="settings" type="button">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
+            <circle cx="10" cy="10" r="2.6"/>
+            <path d="M16.2 11.9a1.4 1.4 0 0 0 .3 1.5l.05.05a1.7 1.7 0 1 1-2.4 2.4l-.05-.05a1.4 1.4 0 0 0-1.5-.3 1.4 1.4 0 0 0-.85 1.3v.15a1.7 1.7 0 1 1-3.4 0v-.08a1.4 1.4 0 0 0-.9-1.28 1.4 1.4 0 0 0-1.5.3l-.05.05a1.7 1.7 0 1 1-2.4-2.4l.05-.05a1.4 1.4 0 0 0 .3-1.5 1.4 1.4 0 0 0-1.3-.85h-.15a1.7 1.7 0 1 1 0-3.4h.08a1.4 1.4 0 0 0 1.28-.9 1.4 1.4 0 0 0-.3-1.5l-.05-.05a1.7 1.7 0 1 1 2.4-2.4l.05.05a1.4 1.4 0 0 0 1.5.3h.05a1.4 1.4 0 0 0 .85-1.3v-.15a1.7 1.7 0 1 1 3.4 0v.08a1.4 1.4 0 0 0 .85 1.28 1.4 1.4 0 0 0 1.5-.3l.05-.05a1.7 1.7 0 1 1 2.4 2.4l-.05.05a1.4 1.4 0 0 0-.3 1.5v.05a1.4 1.4 0 0 0 1.3.85h.15a1.7 1.7 0 1 1 0 3.4h-.08a1.4 1.4 0 0 0-1.28.85Z" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="system-status-card">
+          <div class="system-status-header">
+            <span id="sidebarHealthDot" class="status-dot checking"></span>
+            <span id="sidebarHealthLabel" class="system-status-title">Checking API…</span>
+          </div>
+          <div class="system-status-meta">
+            <span id="sidebarIndexName" class="mono truncate">pinecone index</span>
+          </div>
+        </div>
+        <button id="themeToggleBtn" class="theme-toggle-btn" type="button" aria-label="Toggle color theme">
+          <svg id="themeIconSun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
+            <circle cx="10" cy="10" r="3.5"/>
+            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round"/>
+          </svg>
+          <svg id="themeIconMoon" class="hidden" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
+            <path d="M16.5 12.1A6.8 6.8 0 0 1 7.9 3.5a6.8 6.8 0 1 0 8.6 8.6Z" stroke-linejoin="round"/>
+          </svg>
+          <span id="themeToggleLabel">Dark mode</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <div class="main-shell">
+      <!-- Sticky Topbar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="sidebarOpenBtn" class="icon-btn mobile-only" type="button" aria-label="Open navigation">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 5.5h14M3 10h14M3 14.5h14" stroke-linecap="round"/></svg>
+          </button>
+          <div class="topbar-heading">
+            <h1 id="topbarTitle" class="topbar-title">Dashboard</h1>
+            <p id="topbarSubtitle" class="topbar-subtitle">Enterprise multi-agent orchestration overview</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button id="activeThreadPill" class="thread-pill hidden" type="button" title="Copy active thread ID">
+            <span class="status-dot ok"></span>
+            <span class="thread-pill-label">Case</span>
+            <span id="activeThreadCode" class="mono"></span>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" class="mini-icon">
+              <rect x="5" y="5" width="8" height="8" rx="1.5"/><path d="M3 11V4a1.5 1.5 0 0 1 1.5-1.5H11" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button id="globalRefreshBtn" class="btn btn-ghost btn-sm" type="button" title="Refresh live data from API">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" class="btn-icon">
+              <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.5H13" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="hide-sm">Refresh</span>
+          </button>
+          <button id="globalNewCaseBtn" class="btn btn-primary btn-sm" type="button">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" class="btn-icon">
+              <path d="M10 4.5v11M4.5 10h11" stroke-linecap="round"/>
+            </svg>
+            <span class="hide-xs">New case</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Global Error / Status Banner -->
+      <div id="globalAlert" class="global-alert hidden" role="alert">
+        <div class="global-alert-content">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="btn-icon">
+            <circle cx="10" cy="10" r="7.5"/><path d="M10 6.5v4M10 13.5h.01" stroke-linecap="round"/>
+          </svg>
+          <span id="globalAlertText"></span>
+        </div>
+        <button id="globalAlertDismiss" class="icon-btn" type="button" aria-label="Dismiss alert">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 6L6 14M6 6l8 8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <!-- Content Views -->
+      <main class="content">
+        <!-- ===================== VIEW 1: DASHBOARD ===================== -->
+        <section id="view-dashboard" class="view active" aria-labelledby="topbarTitle">
+          <!-- Hero Welcome Strip -->
+          <div class="hero-card">
+            <div class="hero-copy">
+              <div class="hero-eyebrow">
+                <span class="pulse-dot"></span>
+                LangGraph &middot; AWS Bedrock &middot; Pinecone RAG &middot; Human-in-the-Loop
+              </div>
+              <h2 class="hero-title">Enterprise AI Support Command Center</h2>
+              <p class="hero-desc">
+                Monitor autonomous agent routing, inspect real-time order and policy lookups, and approve high-risk refund requests with durable PostgreSQL checkpointing.
+              </p>
+              <div class="hero-actions">
+                <button class="btn btn-primary" data-goto="chat" type="button">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" class="btn-icon">
+                    <path d="M3.5 5.5A2.5 2.5 0 0 1 6 3h8a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 14 14H8.8l-3.6 3v-3H6a2.5 2.5 0 0 1-2.5-2.5v-6Z" stroke-linejoin="round"/>
+                  </svg>
+                  Open Customer Chat
+                </button>
+                <button class="btn btn-secondary" data-goto="approvals" type="button">
+                  Review Approvals
+                  <span id="heroPendingBadge" class="inline-count hidden">0</span>
+                </button>
+                <button class="btn btn-ghost" data-goto="monitoring" type="button">Agent Trace</button>
+              </div>
+            </div>
+            <div class="hero-visual" aria-hidden="true">
+              <div class="mini-flow">
+                <div class="mini-node supervisor">
+                  <span class="mini-node-dot"></span>
+                  <div><strong>Supervisor</strong><small>Intent &amp; Memory</small></div>
+                </div>
+                <div class="mini-connector"></div>
+                <div class="mini-branch">
+                  <div class="mini-node order"><span class="mini-node-dot"></span>Order</div>
+                  <div class="mini-node policy"><span class="mini-node-dot"></span>Policy</div>
+                  <div class="mini-node approval"><span class="mini-node-dot"></span>HITL</div>
+                </div>
+                <div class="mini-connector"></div>
+                <div class="mini-node answer">
+                  <span class="mini-node-dot"></span>
+                  <div><strong>Answer Agent</strong><small>Grounded Output</small></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- KPI Stats Grid -->
+          <div class="stats-grid" id="dashboardStats">
+            <article class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label">Total Orders</span>
+                <span class="stat-icon indigo">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3.5 6.5L10 3l6.5 3.5v7L10 17l-6.5-3.5v-7Z" stroke-linejoin="round"/><path d="M3.5 6.5L10 10l6.5-3.5M10 10v7" stroke-linejoin="round"/></svg>
+                </span>
+              </div>
+              <div class="stat-value" id="statTotalOrders">—</div>
+              <div class="stat-meta" id="statOrdersValue">Loading from /api/orders…</div>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label">Attention Needed</span>
+                <span class="stat-icon sky">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="7.5"/><path d="M10 6.5v4l2.5 1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+              </div>
+              <div class="stat-value" id="statAttentionOrders">—</div>
+              <div class="stat-meta" id="statAttentionMeta">Delayed, lost, or processing</div>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label">Pending Approvals</span>
+                <span class="stat-icon amber">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 2.5l6.5 2.7v4.5c0 4-2.8 6.8-6.5 7.8-3.7-1-6.5-3.8-6.5-7.8V5.2L10 2.5Z" stroke-linejoin="round"/><path d="M10 7.2v3.3M10 13h.01" stroke-linecap="round"/></svg>
+                </span>
+              </div>
+              <div class="stat-value" id="statPendingApprovals">0</div>
+              <div class="stat-meta" id="statPendingMeta">No refunds awaiting review</div>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label">Policy Documents</span>
+                <span class="stat-icon emerald">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3.5h7l3 3v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z" stroke-linejoin="round"/><path d="M12 3.5v3h3M7 10h6M7 13h4" stroke-linecap="round"/></svg>
+                </span>
+              </div>
+              <div class="stat-value" id="statKnowledgeDocs">—</div>
+              <div class="stat-meta" id="statKnowledgeSource">Loading from /api/knowledge…</div>
+            </article>
+          </div>
+
+          <!-- 4 Core Agent Overview Cards -->
+          <div class="section-header">
+            <div>
+              <h3 class="section-title">Multi-Agent Fleet</h3>
+              <p class="section-subtitle">Live execution status across the active LangGraph workflow</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" data-goto="monitoring" type="button">
+              Inspect topology
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" class="mini-icon"><path d="M6 3.5l4.5 4.5L6 12.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <div class="agent-grid" id="dashboardAgentGrid"></div>
+
+          <!-- 2-Column Analytics & Activity -->
+          <div class="dashboard-split">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Order Status Distribution</h3>
+                  <p class="card-subtitle">Real-time snapshot from PostgreSQL via <code>/api/orders</code></p>
+                </div>
+                <button class="btn btn-ghost btn-sm" data-goto="orders" type="button">View all</button>
+              </div>
+              <div class="card-body" id="orderBreakdownContainer">
+                <div class="skeleton-block"></div>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Recent Agent Activity</h3>
+                  <p class="card-subtitle" id="dashActivitySub">Events from active conversation thread</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" data-goto="monitoring" type="button">Full trace</button>
+              </div>
+              <div class="card-body" id="dashboardActivityFeed"></div>
+            </article>
+          </div>
+
+          <!-- Bottom Split: Recent Cases & Policy KB -->
+          <div class="dashboard-split">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Recent Conversations</h3>
+                  <p class="card-subtitle">Tracked support threads persisted in this browser session</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" data-goto="chat" type="button">Open chat</button>
+              </div>
+              <div class="card-body" id="dashboardRecentThreads"></div>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Indexed Policy Knowledge Base</h3>
+                  <p class="card-subtitle" id="dashKbSub">Semantic policy corpus in Pinecone</p>
+                </div>
+                <span class="badge badge-emerald" id="dashKbSourceBadge">pinecone</span>
+              </div>
+              <div class="card-body" id="dashboardKnowledgeList">
+                <div class="skeleton-block"></div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW 2: CUSTOMER CHAT ===================== -->
+        <section id="view-chat" class="view" aria-label="Customer Chat">
+          <div class="chat-workspace">
+            <!-- Left Pane: Conversation History -->
+            <aside class="chat-history-pane" id="chatHistoryPane">
+              <div class="pane-header">
+                <h3>Conversations</h3>
+                <button id="chatNewThreadBtn" class="btn btn-primary btn-xs" type="button">+ New</button>
+              </div>
+              <div class="pane-search">
+                <input id="threadSearchInput" class="input input-sm" type="search" placeholder="Filter conversations…">
+              </div>
+              <div id="threadList" class="thread-list"></div>
+              <div class="thread-load-box">
+                <label for="loadThreadInput" class="input-label-xs">Load thread by ID</label>
+                <form id="loadThreadForm" class="inline-form">
+                  <input id="loadThreadInput" class="input input-xs mono" type="text" placeholder="Paste UUID…">
+                  <button class="btn btn-secondary btn-xs" type="submit">Load</button>
+                </form>
+              </div>
+            </aside>
+
+            <!-- Center Pane: Active Chat Thread -->
+            <div class="chat-main-pane">
+              <div class="chat-header">
+                <div class="chat-header-left">
+                  <button id="toggleHistoryBtn" class="icon-btn" type="button" title="Toggle conversation history" aria-label="Toggle conversation history">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65"><rect x="3" y="3.5" width="14" height="13" rx="2"/><path d="M7.5 3.5v13"/></svg>
+                  </button>
+                  <div>
+                    <div class="chat-header-title">
+                      <span>AI Support Concierge</span>
+                      <span id="chatCaseStatusBadge" class="badge badge-slate">New case</span>
+                    </div>
+                    <div class="chat-header-sub">
+                      <span id="chatThreadIdDisplay" class="mono">Start a message to create a thread</span>
+                      <span id="chatMemoryPill" class="memory-pill hidden">0 facts</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="chat-header-right">
+                  <button id="copyThreadBtn" class="icon-btn hidden" type="button" title="Copy thread ID">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65"><rect x="6.5" y="6.5" width="9" height="9" rx="1.8"/><path d="M4.5 13V6A1.5 1.5 0 0 1 6 4.5h7" stroke-linecap="round"/></svg>
+                  </button>
+                  <button id="toggleInspectorBtn" class="btn btn-ghost btn-xs" type="button">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" class="mini-icon"><path d="M2.5 10h3l2-5.5 3.5 11 2-5.5h4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span>Trace</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Messages Container -->
+              <div id="chatMessages" class="chat-messages" role="log" aria-live="polite"></div>
+
+              <!-- Live Execution Progress Strip (shown while sending) -->
+              <div id="chatExecutionStrip" class="execution-strip hidden" aria-live="polite">
+                <div class="spinner-sm"></div>
+                <div class="execution-strip-copy">
+                  <strong id="executionStripTitle">Executing LangGraph workflow…</strong>
+                  <span id="executionStripDetail">Guardrails &rarr; Supervisor &rarr; Specialized Agents &rarr; Answer</span>
+                </div>
+              </div>
+
+              <!-- Inline Human-in-the-Loop Approval Card -->
+              <div id="chatApprovalCard" class="hitl-inline-card hidden" role="region" aria-label="Refund approval required">
+                <div class="hitl-inline-header">
+                  <div class="hitl-badge">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="mini-icon">
+                      <path d="M10 2.5l6.5 2.7v4.5c0 4-2.8 6.8-6.5 7.8-3.7-1-6.5-3.8-6.5-7.8V5.2L10 2.5Z" stroke-linejoin="round"/>
+                      <path d="M10 7.2v3.3M10 13h.01" stroke-linecap="round"/>
+                    </svg>
+                    Human-in-the-Loop Approval Required
+                  </div>
+                  <span class="badge badge-amber">Workflow Paused</span>
+                </div>
+                <div class="hitl-inline-grid">
+                  <div>
+                    <span class="meta-label">Order</span>
+                    <strong id="hitlOrderId" class="mono">—</strong>
+                  </div>
+                  <div>
+                    <span class="meta-label">Amount</span>
+                    <strong id="hitlAmount" class="hitl-amount">$0.00</strong>
+                  </div>
+                  <div>
+                    <span class="meta-label">Request ID</span>
+                    <span id="hitlRequestId" class="mono text-xs">—</span>
+                  </div>
+                </div>
+                <p id="hitlReason" class="hitl-reason"></p>
+                <p class="hitl-disclaimer">Demo mode: approving updates the PostgreSQL order record only; no payment gateway transfer is executed.</p>
+                <div class="hitl-actions">
+                  <button id="hitlApproveBtn" class="btn btn-success" type="button">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon"><path d="M4.5 10.5l3.8 3.8 7.2-8.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    Approve Refund
+                  </button>
+                  <button id="hitlRejectBtn" class="btn btn-danger-outline" type="button">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" stroke-linecap="round"/></svg>
+                    Reject
+                  </button>
+                </div>
+              </div>
+
+              <!-- Thread Error Bar -->
+              <div id="chatErrorBanner" class="chat-error-banner hidden" role="alert">
+                <span id="chatErrorText"></span>
+                <button id="chatErrorClose" class="icon-btn" type="button" aria-label="Dismiss error">&times;</button>
+              </div>
+
+              <!-- Composer -->
+              <form id="chatForm" class="chat-composer" autocomplete="off">
+                <div class="quick-prompts-bar" id="quickPromptsBar">
+                  <button type="button" class="prompt-chip" data-prompt="Where is ORD-1002?">Order status (ORD-1002)</button>
+                  <button type="button" class="prompt-chip" data-prompt="Refund ORD-1010">Refund ORD-1010</button>
+                  <button type="button" class="prompt-chip" data-prompt="What is the return window policy?">Return policy</button>
+                  <button type="button" class="prompt-chip" data-prompt="My name is Alex and I prefer email notifications.">Store memory</button>
+                </div>
+                <div class="composer-box">
+                  <textarea id="chatInput" rows="1" maxlength="2000" placeholder="Ask about an order (e.g. Where is ORD-1002?), policy, or request a refund…" aria-label="Customer support message"></textarea>
+                  <button id="chatSendBtn" class="btn btn-primary send-btn" type="submit" aria-label="Send message">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" class="btn-icon">
+                      <path d="M17 3L9.5 10.5M17 3l-5 14-2.5-6.5L3 8l14-5Z" stroke-linejoin="round" stroke-linecap="round"/>
+                    </svg>
+                    <span>Send</span>
+                  </button>
+                </div>
+                <div class="composer-meta">
+                  <span class="composer-hint">Press <kbd>Enter</kbd> to send &middot; <kbd>Shift</kbd>+<kbd>Enter</kbd> for newline</span>
+                  <span id="charCounter" class="char-counter mono">0 / 2000</span>
+                </div>
+              </form>
+            </div>
+
+            <!-- Right Pane: Execution Trace, Memory & Refunds Inspector -->
+            <aside class="chat-inspector-pane" id="chatInspectorPane">
+              <div class="inspector-tabs" role="tablist">
+                <button class="inspector-tab active" data-inspector="trace" role="tab" aria-selected="true" type="button">
+                  Trace <span id="inspectorTraceCount" class="tab-count">0</span>
+                </button>
+                <button class="inspector-tab" data-inspector="memory" role="tab" aria-selected="false" type="button">
+                  Memory <span id="inspectorMemoryCount" class="tab-count">0</span>
+                </button>
+                <button class="inspector-tab" data-inspector="refunds" role="tab" aria-selected="false" type="button">
+                  Refunds <span id="inspectorRefundCount" class="tab-count">0</span>
+                </button>
+              </div>
+              <div class="inspector-body">
+                <div id="inspectorTracePanel" class="inspector-panel active"></div>
+                <div id="inspectorMemoryPanel" class="inspector-panel"></div>
+                <div id="inspectorRefundsPanel" class="inspector-panel"></div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ===================== VIEW 3: AGENT MONITORING ===================== -->
+        <section id="view-monitoring" class="view" aria-label="Agent Monitoring">
+          <div class="toolbar-card">
+            <div class="toolbar-left">
+              <label for="monitorThreadSelect" class="input-label-inline">Thread:</label>
+              <select id="monitorThreadSelect" class="input input-sm select-thread">
+                <option value="">Select a conversation thread</option>
+              </select>
+              <form id="monitorLookupForm" class="inline-form">
+                <input id="monitorThreadInput" class="input input-sm mono" type="text" placeholder="Or paste thread UUID…">
+                <button class="btn btn-secondary btn-sm" type="submit">Inspect</button>
+              </form>
+            </div>
+            <div class="toolbar-right">
+              <button id="monitorExportBtn" class="btn btn-ghost btn-sm" type="button" disabled>
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" class="btn-icon"><path d="M10 3v9.5M6.5 9L10 12.5 13.5 9M4 15.5h12" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Export JSON
+              </button>
+              <button id="monitorRefreshBtn" class="btn btn-primary btn-sm" type="button">Refresh trace</button>
+            </div>
+          </div>
+
+          <!-- LangGraph Topology Pipeline -->
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">LangGraph Execution Topology</h3>
+                <p class="card-subtitle">Live node status reconstructed from <code>/api/events/{thread_id}</code></p>
+              </div>
+              <span id="topologyStatusBadge" class="badge badge-slate">Idle</span>
+            </div>
+            <div class="card-body topology-wrapper" id="langgraphTopology"></div>
+          </article>
+
+          <!-- Dedicated 4-Agent Visual Sections -->
+          <div class="agent-detail-grid" id="monitoringAgentCards"></div>
+
+          <!-- Filterable Event Log Table -->
+          <article class="card">
+            <div class="card-header wrap-gap">
+              <div>
+                <h3 class="card-title">Execution Event Log</h3>
+                <p class="card-subtitle" id="monitorEventSummary">Showing events from active thread</p>
+              </div>
+              <div class="filter-bar">
+                <select id="eventKindFilter" class="input input-sm">
+                  <option value="all">All event types</option>
+                  <option value="supervisor">supervisor</option>
+                  <option value="order_agent">order_agent</option>
+                  <option value="policy_agent">policy_agent</option>
+                  <option value="approval_decision">approval_decision</option>
+                  <option value="answer_agent">answer_agent</option>
+                  <option value="guardrail_blocked">guardrail_blocked</option>
+                  <option value="error">error</option>
+                </select>
+                <input id="eventSearchInput" class="input input-sm" type="search" placeholder="Search payload…">
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Event Kind</th>
+                    <th>Timestamp</th>
+                    <th>Payload Detail</th>
+                    <th class="text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="monitorEventTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- ===================== VIEW 4: ORDERS ===================== -->
+        <section id="view-orders" class="view" aria-label="Orders">
+          <div class="stats-grid compact" id="ordersStatsGrid">
+            <article class="stat-card compact">
+              <span class="stat-label">Total Orders</span>
+              <div class="stat-value sm" id="ordStatCount">—</div>
+            </article>
+            <article class="stat-card compact">
+              <span class="stat-label">Total Value</span>
+              <div class="stat-value sm" id="ordStatValue">—</div>
+            </article>
+            <article class="stat-card compact">
+              <span class="stat-label">Refunded Orders</span>
+              <div class="stat-value sm" id="ordStatRefunded">—</div>
+            </article>
+            <article class="stat-card compact">
+              <span class="stat-label">Delayed / Lost</span>
+              <div class="stat-value sm" id="ordStatIssues">—</div>
+            </article>
+          </div>
+
+          <article class="card">
+            <div class="card-header wrap-gap">
+              <div>
+                <h3 class="card-title">Order Records</h3>
+                <p class="card-subtitle">Live transactional records from PostgreSQL via <code>GET /api/orders</code></p>
+              </div>
+              <div class="filter-bar">
+                <input id="orderSearchInput" class="input input-sm" type="search" placeholder="Search ORD-1002…">
+                <select id="orderSortSelect" class="input input-sm">
+                  <option value="id-asc">Order ID (A–Z)</option>
+                  <option value="amount-desc">Amount (High–Low)</option>
+                  <option value="amount-asc">Amount (Low–High)</option>
+                  <option value="status-asc">Status</option>
+                </select>
+              </div>
+            </div>
+            <div class="pill-filters" id="orderStatusFilters"></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Order ID</th>
+                    <th>Status</th>
+                    <th class="text-right">Amount</th>
+                    <th>Refund State</th>
+                    <th class="text-right">AI Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- ===================== VIEW 5: REFUND APPROVALS ===================== -->
+        <section id="view-approvals" class="view" aria-label="Refund Approvals">
+          <div class="stats-grid compact">
+            <article class="stat-card compact">
+              <span class="stat-label">Pending Review</span>
+              <div class="stat-value sm text-amber" id="appStatPending">0</div>
+              <span class="stat-meta" id="appStatPendingAmount">$0.00 queued</span>
+            </article>
+            <article class="stat-card compact">
+              <span class="stat-label">Approved</span>
+              <div class="stat-value sm text-emerald" id="appStatApproved">0</div>
+              <span class="stat-meta" id="appStatApprovedAmount">$0.00 approved</span>
+            </article>
+            <article class="stat-card compact">
+              <span class="stat-label">Rejected / Held</span>
+              <div class="stat-value sm" id="appStatRejected">0</div>
+              <span class="stat-meta">Rejected or return review</span>
+            </article>
+            <article class="stat-card compact">
+              <span class="stat-label">Tracked Threads</span>
+              <div class="stat-value sm" id="appStatThreads">0</div>
+              <span class="stat-meta">Synced from refund API</span>
+            </article>
+          </div>
+
+          <!-- Pending HITL Queue -->
+          <div class="section-header">
+            <div>
+              <h3 class="section-title">Pending Human Review Queue</h3>
+              <p class="section-subtitle">LangGraph workflows paused at <code>approval_agent</code> interrupt waiting for a human decision</p>
+            </div>
+            <button id="approvalsRefreshBtn" class="btn btn-secondary btn-sm" type="button">Sync queues</button>
+          </div>
+          <div id="pendingApprovalsList" class="approvals-queue"></div>
+
+          <!-- Refund Decision Audit Table -->
+          <article class="card">
+            <div class="card-header wrap-gap">
+              <div>
+                <h3 class="card-title">Refund Requests Audit Log</h3>
+                <p class="card-subtitle">Fetched from <code>GET /api/refund-requests/{thread_id}</code> across tracked conversations</p>
+              </div>
+              <form id="approvalLookupForm" class="inline-form">
+                <input id="approvalThreadInput" class="input input-sm mono" type="text" placeholder="Lookup thread UUID…">
+                <button class="btn btn-secondary btn-sm" type="submit">Fetch</button>
+              </form>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Request ID</th>
+                    <th>Order ID</th>
+                    <th>Thread</th>
+                    <th class="text-right">Amount</th>
+                    <th>Decision</th>
+                    <th>Created</th>
+                    <th>Decided</th>
+                  </tr>
+                </thead>
+                <tbody id="refundAuditTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- ===================== VIEW 6: SETTINGS ===================== -->
+        <section id="view-settings" class="view" aria-label="Settings">
+          <div class="settings-grid">
+            <!-- Health & Diagnostics -->
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Backend Health &amp; Services</h3>
+                  <p class="card-subtitle">Live diagnostics from <code>/api/health</code> and <code>/api/knowledge</code></p>
+                </div>
+                <button id="runHealthCheckBtn" class="btn btn-secondary btn-sm" type="button">Run probe</button>
+              </div>
+              <div class="card-body">
+                <dl class="kv-list">
+                  <div class="kv-row">
+                    <dt>API Status</dt>
+                    <dd id="setHealthStatus"><span class="badge badge-slate">Checking…</span></dd>
+                  </div>
+                  <div class="kv-row">
+                    <dt>Response Latency</dt>
+                    <dd id="setHealthLatency" class="mono">—</dd>
+                  </div>
+                  <div class="kv-row">
+                    <dt>Pinecone Index</dt>
+                    <dd id="setPineconeIndex" class="mono">—</dd>
+                  </div>
+                  <div class="kv-row">
+                    <dt>Memory Namespace</dt>
+                    <dd id="setMemoryNamespace" class="mono">—</dd>
+                  </div>
+                  <div class="kv-row">
+                    <dt>Knowledge Source</dt>
+                    <dd id="setKnowledgeSource" class="mono">—</dd>
+                  </div>
+                  <div class="kv-row">
+                    <dt>Indexed Policies</dt>
+                    <dd id="setKnowledgeCount" class="mono">—</dd>
+                  </div>
+                </dl>
+                <div class="api-links-row">
+                  <a class="btn btn-ghost btn-xs" href="/docs" target="_blank" rel="noopener">Swagger /docs</a>
+                  <a class="btn btn-ghost btn-xs" href="/redoc" target="_blank" rel="noopener">ReDoc</a>
+                  <a class="btn btn-ghost btn-xs" href="/api/health" target="_blank" rel="noopener">/api/health</a>
+                  <a class="btn btn-ghost btn-xs" href="/api/orders" target="_blank" rel="noopener">/api/orders</a>
+                  <a class="btn btn-ghost btn-xs" href="/api/knowledge" target="_blank" rel="noopener">/api/knowledge</a>
+                </div>
+              </div>
+            </article>
+
+            <!-- Appearance & Behavior -->
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Interface Preferences</h3>
+                  <p class="card-subtitle">Saved locally in your browser</p>
+                </div>
+              </div>
+              <div class="card-body settings-switches">
+                <div class="setting-row">
+                  <div>
+                    <strong>Color Theme</strong>
+                    <p>Switch between Enterprise Light and Linear Dark appearance.</p>
+                  </div>
+                  <div class="segmented">
+                    <button id="themeLightOpt" type="button" class="seg-btn active">Light</button>
+                    <button id="themeDarkOpt" type="button" class="seg-btn">Dark</button>
+                  </div>
+                </div>
+                <div class="setting-row">
+                  <div>
+                    <strong>Auto-refresh Agent Trace</strong>
+                    <p>Automatically sync events and refund requests after every chat action.</p>
+                  </div>
+                  <label class="switch">
+                    <input id="prefAutoRefresh" type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </div>
+                <div class="setting-row">
+                  <div>
+                    <strong>Instant Order Chat Actions</strong>
+                    <p>Send order status/refund requests immediately when clicked from the Orders table.</p>
+                  </div>
+                  <label class="switch">
+                    <input id="prefAutoSendOrder" type="checkbox" checked>
+                    <span class="slider"></span>
+                  </label>
+                </div>
+              </div>
+            </article>
+
+            <!-- Session & Data -->
+            <article class="card settings-span-2">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title">Session Threads &amp; Portfolio Tools</h3>
+                  <p class="card-subtitle">Manage browser-tracked thread IDs without altering PostgreSQL records</p>
+                </div>
+              </div>
+              <div class="card-body session-tools-row">
+                <div>
+                  <p class="session-summary">Currently tracking <strong id="setTrackedCount">0</strong> conversation thread(s) in local storage.</p>
+                  <p class="text-muted text-sm">All messages, checkpoints, facts, and refund decisions live permanently in your backend PostgreSQL database and Pinecone vector store.</p>
+                </div>
+                <div class="session-actions">
+                  <button id="exportActiveThreadBtn" class="btn btn-secondary btn-sm" type="button">Export active thread</button>
+                  <button id="clearLocalCacheBtn" class="btn btn-danger-outline btn-sm" type="button">Clear local session list</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
